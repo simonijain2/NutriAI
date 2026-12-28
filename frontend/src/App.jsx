@@ -1,0 +1,234 @@
+import { useEffect, useMemo, useState } from 'react'
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+
+function App() {
+  const [token, setToken] = useState(() => localStorage.getItem('nutriai_token') || '')
+  const [user, setUser] = useState(null)
+  const [authMode, setAuthMode] = useState('login')
+  const [authName, setAuthName] = useState('')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [goal, setGoal] = useState('muscle_gain')
+  const [diet, setDiet] = useState('vegetarian')
+  const [mealType, setMealType] = useState('any')
+  const [recommendations, setRecommendations] = useState([])
+  const [logs, setLogs] = useState([])
+  const [cart, setCart] = useState(() => { try { return JSON.parse(localStorage.getItem('nutriai_cart') || '[]') } catch { return [] } })
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [apiStatus, setApiStatus] = useState('Checking API…')
+
+  const totals = useMemo(() => logs.reduce(
+    (sum, log) => ({ calories: sum.calories + log.calories, protein: sum.protein + log.protein }),
+    { calories: 0, protein: 0 }
+  ), [logs])
+
+  const authHeaders = () => ({ Authorization: `Bearer ${token}` })
+
+  useEffect(() => { localStorage.setItem('nutriai_cart', JSON.stringify(cart)) }, [cart])
+
+  function addToCart(meal) {
+    setCart(current => {
+      const existing = current.find(item => item.id === meal.id)
+      return existing ? current.map(item => item.id === meal.id ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { ...meal, quantity: 1 }]
+    })
+    setMessage(`${meal.name} added to your cart.`)
+  }
+
+  function changeCartQuantity(mealId, amount) {
+    setCart(current => current.map(item => item.id === mealId ? { ...item, quantity: item.quantity + amount } : item).filter(item => item.quantity > 0))
+  }
+
+  function removeFromCart(mealId) { setCart(current => current.filter(item => item.id !== mealId)) }
+
+  async function submitAuth(event) {
+    event.preventDefault(); setAuthLoading(true); setAuthError('')
+    try {
+      const response = await fetch(`${API_URL}/api/auth/${authMode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authMode === 'register' ? { name: authName, email: authEmail, password: authPassword } : { email: authEmail, password: authPassword }) })
+      const data = await response.json(); if (!response.ok) throw new Error(data.detail || 'Authentication failed')
+      localStorage.setItem('nutriai_token', data.access_token); setToken(data.access_token); setUser(data.user)
+    } catch (error) { setAuthError(error.message) } finally { setAuthLoading(false) }
+  }
+
+  function logout() { localStorage.removeItem('nutriai_token'); setToken(''); setUser(null); setLogs([]); setRecommendations([]) }
+
+  async function checkApi() {
+    try {
+      const response = await fetch(`${API_URL}/api/health`)
+      if (!response.ok) throw new Error('API returned an error')
+      setApiStatus('Connected')
+    } catch {
+      setApiStatus('Backend not connected')
+    }
+  }
+
+  async function loadLogs() {
+    if (!token) return
+    try {
+      const response = await fetch(`${API_URL}/api/food-logs`, { headers: authHeaders() })
+      if (!response.ok) throw new Error('Could not load food logs')
+      setLogs(await response.json())
+    } catch {
+      setMessage('Could not load food logs. Check that the backend is running.')
+    }
+  }
+
+  useEffect(() => {
+    checkApi()
+    if (token) fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }).then(r => { if (!r.ok) throw new Error('Session expired'); return r.json() }).then(setUser).catch(() => { localStorage.removeItem('nutriai_token'); setToken('') })
+  }, [])
+
+  useEffect(() => { if (user) loadLogs() }, [user])
+
+  async function getRecommendations(event) {
+    event.preventDefault()
+    setLoading(true)
+    setMessage('')
+    try {
+      const response = await fetch(`${API_URL}/api/recommendations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ goal, diet, preferred_meal: mealType })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Recommendation request failed')
+      setRecommendations(data.recommendations)
+      setMessage(data.note)
+    } catch (error) {
+      setMessage(`${error.message}. Is the backend running?`)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function logMeal(mealId) {
+    try {
+      const response = await fetch(`${API_URL}/api/food-logs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ meal_id: mealId })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Could not log meal')
+      setMessage(`${data.meal.name} added to your food log.`)
+      await loadLogs()
+    } catch (error) {
+      setMessage(error.message)
+    }
+  }
+
+  if (!user) return (
+    <div className="auth-page"><div className="auth-card"><div className="brand auth-brand"><span className="brand-mark">N</span><span>NutriAI</span></div><span className="eyebrow">YOUR PERSONAL NUTRITION SPACE</span><h1>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h1><p>Sign in to keep your food diary private and get meal ideas tailored to your goals.</p><form onSubmit={submitAuth}>{authMode === 'register' && <label>Your name<input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Full name" required minLength={2} /></label>}<label>Email address<input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" required /></label><label>Password<input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8} /></label>{authError && <p className="auth-error">{authError}</p>}<button className="primary-button auth-submit" disabled={authLoading}>{authLoading ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Create account'}</button></form><div className="auth-switch">{authMode === 'login' ? "New to NutriAI?" : 'Already have an account?'} <button onClick={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setAuthError('') }}>{authMode === 'login' ? 'Create account' : 'Sign in'}</button></div><small className="auth-foot">Your account keeps your nutrition diary separate from other users.</small></div></div>
+  )
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><span className="brand-mark">N</span><span>NutriAI</span></div>
+        <div className="side-label">WORKSPACE</div>
+        <a className="nav-link active" href="#overview">▦ <span>Overview</span></a>
+        <a className="nav-link" href="#recommendations">✦ <span>Meal recommendations</span></a>
+        <a className="nav-link" href="#cart">🛒 <span>My cart ({cart.reduce((n, item) => n + item.quantity, 0)})</span></a>
+        <a className="nav-link" href="#food-log">◷ <span>Food diary</span></a>
+        <div className="sidebar-bottom">
+          <div className="avatar">NA</div>
+          <div><strong>{user?.name || 'Nutrition journey'}</strong><small>{user?.email}</small></div><button className="logout-button" onClick={logout}>Log out</button>
+        </div>
+      </aside>
+
+      <main className="main-content" id="overview">
+        <header className="topbar">
+          <div><span className="eyebrow">YOUR PERSONAL NUTRITION SPACE</span><h1>Good food. Better habits.</h1></div>
+          <div className="api-pill"><span className={apiStatus === 'Connected' ? 'status-dot' : 'status-dot offline'} />{apiStatus}</div>
+        </header>
+
+        <section className="welcome-card">
+          <div>
+            <span className="welcome-tag">✦ YOUR DAILY RESET</span>
+            <h2>Build a healthier routine,<br />one meal at a time.</h2>
+            <p>Explore meal ideas matched to your goal and food preferences.</p>
+            <a className="light-button" href="#recommendations">Explore recommendations <span>→</span></a>
+          </div>
+          <div className="welcome-art" aria-hidden="true"><div className="plate">🥗</div><span className="spark spark-one">✳</span><span className="spark spark-two">✦</span></div>
+        </section>
+
+        <section className="stats-grid">
+          <article className="stat-card"><div className="stat-icon peach">♨</div><span>Logged calories</span><strong>{totals.calories.toLocaleString()} <small>kcal</small></strong><p>Total from your food diary</p></article>
+          <article className="stat-card"><div className="stat-icon mint">◈</div><span>Logged protein</span><strong>{totals.protein.toFixed(1)} <small>g</small></strong><p>Total from your food diary</p></article>
+          <article className="stat-card"><div className="stat-icon lilac">✦</div><span>Meals logged</span><strong>{logs.length} <small>meals</small></strong><p>Entries in your food diary</p></article>
+        </section>
+
+        <section className="section" id="recommendations">
+          <div className="section-heading"><div><span className="eyebrow">MADE AROUND YOUR GOALS</span><h2>Find your next meal</h2></div><span className="section-note">Personalized starter recommendations</span></div>
+          <form className="preferences-card" onSubmit={getRecommendations}>
+            <label>What's your goal?
+              <select value={goal} onChange={e => setGoal(e.target.value)}>
+                <option value="weight_loss">Weight management</option>
+                <option value="maintenance">Maintain current weight</option>
+                <option value="muscle_gain">Build muscle</option>
+              </select>
+            </label>
+            <label>Food preference
+              <select value={diet} onChange={e => setDiet(e.target.value)}>
+                <option value="vegetarian">Vegetarian</option>
+                <option value="vegan">Vegan</option>
+                <option value="non-vegetarian">Non-vegetarian</option>
+              </select>
+            </label>
+            <label>Meal type
+              <select value={mealType} onChange={e => setMealType(e.target.value)}>
+                <option value="any">Any meal</option>
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch">Lunch</option>
+                <option value="dinner">Dinner</option>
+              </select>
+            </label>
+            <button className="primary-button" disabled={loading}>{loading ? 'Finding meals…' : '✦ Get recommendations'}</button>
+          </form>
+          {message && <p className="notice" role="status">{message}</p>}
+          <div className="meal-grid">
+            {recommendations.map(meal => (
+              <article className="meal-card" key={meal.id}>
+                <div className={`meal-emoji meal-${meal.id}`}>{({1:'🥙',2:'🫐',3:'🥗',4:'🍲',5:'🍗',6:'🥣',7:'🍳',8:'🍛'})[meal.id]}</div>
+                <div className="meal-info"><span className="meal-type">{meal.meal_type} · {meal.diet}</span><h3>{meal.name}</h3>
+                  <div className="nutrition-row"><span>{meal.calories} kcal</span><span>{meal.protein}g protein</span></div>
+                  <p>{meal.reason}</p>
+                  <div className="meal-actions"><button className="cart-button" onClick={() => addToCart(meal)}>+ Add to cart</button><button className="text-button" onClick={() => logMeal(meal.id)}>Add to food diary</button></div>
+                </div>
+              </article>
+            ))}
+          </div>
+          {recommendations.length === 0 && <div className="empty-state"><span>🥑</span><strong>Your meal ideas will appear here</strong><p>Choose your preferences above and get your first recommendations.</p></div>}
+        </section>
+
+        <section className="section cart-section" id="cart">
+          <div className="section-heading"><div><span className="eyebrow">YOUR SELECTED MEALS</span><h2>My cart</h2></div><span className="section-note">{cart.reduce((n, item) => n + item.quantity, 0)} items</span></div>
+          <div className="diary-card cart-card">
+            {cart.length === 0 ? <p className="diary-empty">Your cart is empty. Add meals from your AI recommendations above.</p> : <>
+              {cart.map(item => <div className="diary-row cart-row" key={item.id}>
+                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein per serving</small></div>
+                <div className="quantity-control"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, -1)}>−</button><strong>{item.quantity}</strong><button aria-label={`Increase ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, 1)}>+</button></div>
+                <button className="remove-button" onClick={() => removeFromCart(item.id)}>Remove</button>
+              </div>)}
+              <div className="cart-summary"><strong>Cart nutrition summary</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span></div>
+            </>}
+          </div>
+        </section>
+
+        <section className="section diary-section" id="food-log">
+          <div className="section-heading"><div><span className="eyebrow">YOUR RECENT ACTIVITY</span><h2>Food diary</h2></div><span className="section-note">{logs.length} entries</span></div>
+          <div className="diary-card">
+            {logs.length === 0 ? <p className="diary-empty">No meals logged yet. Add a recommended meal to get started.</p> :
+              logs.map(log => <div className="diary-row" key={log.id}><div className="diary-icon">🍽️</div><div className="diary-name"><strong>{log.meal_name}</strong><small>{new Date(log.logged_at).toLocaleString()}</small></div><div className="diary-values"><strong>{log.calories} kcal</strong><small>{log.protein}g protein</small></div></div>)}
+          </div>
+        </section>
+        <footer>NutriAI · Built as an AI full-stack learning project <span>Demo data · Not medical advice</span></footer>
+      </main>
+    </div>
+  )
+}
+
+export default App
