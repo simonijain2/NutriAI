@@ -108,13 +108,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
 app.add_middleware(
     CORSMiddleware,
-   allow_origins=[
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://nutri-ai-simoni1.vercel.app",
-    "https://nutri-ai-git-main-simoni1.vercel.app",
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://nutri-ai-simoni1.vercel.app",
+        "https://nutri-ai-git-main-simoni1.vercel.app",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 ],
 )
 
