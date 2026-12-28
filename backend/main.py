@@ -9,7 +9,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "nutriai.db"
+
+DB_PATH = Path(
+    os.getenv("NUTRIAI_DB_PATH", str(BASE_DIR / "nutriai.db"))
+)
+
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 SECRET_KEY = os.getenv("NUTRIAI_SECRET_KEY", "change-this-development-secret-before-deploying")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
