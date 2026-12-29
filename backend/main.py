@@ -118,7 +118,6 @@ app.add_middleware(
        "https://nutri-ai-swpu-ltng8h2si-simoni1.vercel.app",
     ],
     allow_credentials=True,
-    allow_origins=origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
