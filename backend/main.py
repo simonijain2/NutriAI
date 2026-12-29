@@ -117,6 +117,7 @@ app.add_middleware(
         "https://nutri-ai-swpu.vercel.app",
        "https://nutri-ai-swpu-ltng8h2si-simoni1.vercel.app",
     ],
+)
     app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
