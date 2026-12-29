@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const API_URL = (import.meta.env.VITE_API_URL || 'https://nutriai-2-fpqb.onrender.com').replace(/\/$/, '')
 
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('nutriai_token') || '')
@@ -154,8 +154,15 @@ function App() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.detail || 'Could not log meal')
-      setMessage(`${data.meal.name} added to your food log.`)
-      await loadLogs()
+      setLogs(current => [{
+        id: data.id,
+        meal_id: data.meal.id,
+        meal_name: data.meal.name,
+        calories: Number(data.meal.calories) || 0,
+        protein: Number(data.meal.protein) || 0,
+        logged_at: data.logged_at
+      }, ...current])
+      setMessage(`${data.meal.name} added to your food log. Calories and protein totals updated.`)
     } catch (error) {
       setMessage(error.message)
     }
