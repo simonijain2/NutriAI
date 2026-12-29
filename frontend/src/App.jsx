@@ -181,6 +181,7 @@ function App() {
         <a className="nav-link" href="#recommendations">✦ <span>Meal recommendations</span></a>
         <a className="nav-link" href="#cart">🛒 <span>My cart ({cart.reduce((n, item) => n + item.quantity, 0)})</span></a>
         <a className="nav-link" href="#food-log">◷ <span>Food diary</span></a>
+        <a className="nav-link" href="#about">ⓘ <span>About NutriAI</span></a>
         <div className="sidebar-bottom">
           <div className="avatar">NA</div>
           <div><strong>{user?.name || 'Nutrition journey'}</strong><small>{user?.email}</small></div><button className="logout-button" onClick={logout}>Log out</button>
@@ -277,6 +278,23 @@ function App() {
             {logs.length === 0 ? <p className="diary-empty">No meals logged yet. Add a recommended meal to get started.</p> :
               logs.map(log => <div className="diary-row" key={log.id}><div className="diary-icon">🍽️</div><div className="diary-name"><strong>{log.meal_name}</strong><small>{new Date(log.logged_at).toLocaleString()}</small></div><div className="diary-values"><strong>{log.calories} kcal</strong><small>{log.protein}g protein</small></div></div>)}
           </div>
+        </section>
+        <section className="section about-section" id="about">
+          <div className="section-heading"><div><span className="eyebrow">GET TO KNOW THE PLATFORM</span><h2>About NutriAI</h2></div><span className="section-note">Nutrition guidance made personal</span></div>
+          <div className="about-intro">
+            <span className="about-mark">N</span>
+            <div><h3>Small, thoughtful choices for healthier everyday habits.</h3>
+              <p>NutriAI is a personalized nutrition companion that helps you explore meal ideas based on your health goals, food preferences and dietary needs. It brings meal discovery, nutrition details and food tracking together in one simple place.</p>
+            </div>
+          </div>
+          <div className="about-grid">
+            <article className="about-card"><span>🎯</span><h3>Personalized preferences</h3><p>Choose your goal, diet type, cuisine, allergies, foods to avoid and meal budget to shape your suggestions.</p></article>
+            <article className="about-card"><span>🥗</span><h3>Meal recommendations</h3><p>Explore meal ideas with calorie and protein information, plus a short explanation of why each meal may suit your selected goal.</p></article>
+            <article className="about-card"><span>📊</span><h3>Nutrition tracking</h3><p>Add meals to your food diary and keep track of the calories and protein recorded in your account.</p></article>
+            <article className="about-card"><span>🛒</span><h3>Meal cart and feedback</h3><p>Save meal choices in your cart and share likes or dislikes to influence future recommendations.</p></article>
+          </div>
+          <div className="about-note"><strong>How it works</strong><p>Set your preferences, request recommendations, review the nutrition details, and add meals to your diary whenever you want. NutriAI uses nutrition-based ranking and can use optional AI-assisted ranking when its AI service is configured.</p></div>
+          <p className="about-disclaimer">Please note: NutriAI is a learning-project demo. Meal nutrition values and prices are illustrative, not verified restaurant listings. Recommendations are general information and are not a substitute for advice from a qualified healthcare professional. Allergy filters depend on the demo ingredient data and cannot guarantee allergen safety.</p>
         </section>
         <footer>NutriAI · Built as an AI full-stack learning project <span>Demo data · Not medical advice</span></footer>
       </main>
