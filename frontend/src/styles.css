@@ -6,3 +6,20 @@
 .meal-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-top:10px}.cart-button{border:0;background:#244b3a;color:#fff;border-radius:7px;padding:8px 11px;font-size:10px;font-weight:700;cursor:pointer}.cart-button:hover{background:#32664d}.cart-card{padding:5px 17px}.quantity-control{display:flex;align-items:center;gap:10px;margin-left:auto}.quantity-control button{width:25px;height:25px;border:1px solid #dce7dc;background:#f7faf5;border-radius:6px;color:#315940;font-size:16px;cursor:pointer}.quantity-control strong{font-size:12px;min-width:12px;text-align:center}.remove-button{border:0;background:transparent;color:#ad6255;font-size:10px;cursor:pointer;margin-left:10px}.cart-summary{display:flex;align-items:center;gap:18px;justify-content:flex-end;border-top:1px solid #eef1ed;padding:15px 0;font-size:11px;color:#637469}.cart-summary strong{margin-right:auto;color:#294334}.cart-summary span{font-weight:700}@media(max-width:700px){.cart-row{flex-wrap:wrap}.quantity-control{margin-left:0}.cart-summary{gap:10px;flex-wrap:wrap}.cart-summary strong{width:100%}}
 
 .meal-price{font-size:13px;font-weight:800;color:#244b3a;margin-top:5px}
+
+.about-section{scroll-margin-top:24px}
+.about-intro{display:flex;align-items:center;gap:20px;background:#244b3a;color:#fff;border-radius:15px;padding:25px 28px;margin-bottom:14px}
+.about-mark{width:54px;height:54px;flex-shrink:0;border-radius:16px;background:#d9edc8;color:#244b3a;display:grid;place-items:center;font:800 27px Manrope,sans-serif}
+.about-intro h3{font:800 18px Manrope,sans-serif;margin:0 0 8px}
+.about-intro p{font-size:12px;line-height:1.7;color:#d5e2d8;margin:0;max-width:850px}
+.about-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.about-card{background:#fff;border:1px solid #e9eee8;border-radius:12px;padding:17px}
+.about-card>span{font-size:23px}
+.about-card h3{font:700 13px Manrope,sans-serif;margin:11px 0 7px}
+.about-card p{font-size:11px;line-height:1.65;color:#7d8b80;margin:0}
+.about-note{background:#edf4e9;border:1px solid #e0eadb;border-radius:11px;padding:16px 18px;margin-top:13px}
+.about-note strong{font:700 12px Manrope,sans-serif;color:#315940}
+.about-note p,.about-disclaimer{font-size:11px;line-height:1.7;color:#718074;margin:6px 0 0}
+.about-disclaimer{padding:0 3px;color:#929b93}
+@media(max-width:1050px){.about-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.about-intro{align-items:flex-start;padding:20px;gap:13px}.about-intro h3{font-size:15px}.about-grid{grid-template-columns:1fr}}
