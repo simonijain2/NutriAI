@@ -16,6 +16,11 @@ function App() {
   const [goal, setGoal] = useState('muscle_gain')
   const [diet, setDiet] = useState('vegetarian')
   const [mealType, setMealType] = useState('any')
+  const [cuisine, setCuisine] = useState('any')
+  const [allergies, setAllergies] = useState('')
+  const [dislikes, setDislikes] = useState('')
+  const [maxPrice, setMaxPrice] = useState(700)
+  const [profileMessage, setProfileMessage] = useState('')
   const [recommendations, setRecommendations] = useState([])
   const [logs, setLogs] = useState([])
   const [cart, setCart] = useState(() => { try { return JSON.parse(localStorage.getItem('nutriai_cart') || '[]') } catch { return [] } })
@@ -86,7 +91,38 @@ function App() {
     if (token) fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }).then(r => { if (!r.ok) throw new Error('Session expired'); return r.json() }).then(setUser).catch(() => { localStorage.removeItem('nutriai_token'); setToken('') })
   }, [])
 
-  useEffect(() => { if (user) loadLogs() }, [user])
+  useEffect(() => {
+    if (!user) return
+    loadLogs()
+    fetch(API_URL + '/api/profile', { headers: authHeaders() })
+      .then(r => { if (!r.ok) throw new Error('Could not load profile'); return r.json() })
+      .then(p => {
+        setGoal(p.goal || 'maintenance'); setDiet(p.diet || 'vegetarian')
+        setCuisine(p.cuisine || 'any'); setAllergies((p.allergies || []).join(', '))
+        setDislikes((p.dislikes || []).join(', ')); setMaxPrice(p.max_price || 700)
+      }).catch(() => setProfileMessage('Could not load saved preferences.'))
+  }, [user])
+
+  async function saveProfile(event) {
+    event.preventDefault()
+    setProfileMessage('Saving preferences…')
+    const split = value => value.split(',').map(x => x.trim()).filter(Boolean)
+    try {
+      const response = await fetch(API_URL + '/api/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ goal, diet, cuisine, allergies: split(allergies), dislikes: split(dislikes), max_price: Number(maxPrice) }) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Could not save preferences')
+      setProfileMessage('Preferences saved to your account.')
+    } catch (error) { setProfileMessage(error.message) }
+  }
+
+  async function sendFeedback(mealId, rating) {
+    try {
+      const response = await fetch(API_URL + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ meal_id: mealId, rating }) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Could not save feedback')
+      setMessage(rating === 1 ? 'Thanks! We will rank similar meals higher.' : 'Feedback saved. We will rank this meal lower.')
+    } catch (error) { setMessage(error.message) }
+  }
 
   async function getRecommendations(event) {
     event.preventDefault()
@@ -96,7 +132,7 @@ function App() {
       const response = await fetch(`${API_URL}/api/recommendations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify({ goal, diet, preferred_meal: mealType })
+        body: JSON.stringify({ goal, diet, preferred_meal: mealType, cuisine, allergies: allergies.split(',').map(x => x.trim()).filter(Boolean), dislikes: dislikes.split(',').map(x => x.trim()).filter(Boolean), max_price: Number(maxPrice) })
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.detail || 'Recommendation request failed')
@@ -191,8 +227,13 @@ function App() {
                 <option value="dinner">Dinner</option>
               </select>
             </label>
+            <label>Cuisine<select value={cuisine} onChange={e => setCuisine(e.target.value)}><option value="any">Any cuisine</option><option value="indian">Indian</option><option value="mediterranean">Mediterranean</option><option value="asian">Asian</option><option value="western">Western</option></select></label>
+            <label>Allergies (comma-separated)<input value={allergies} onChange={e => setAllergies(e.target.value)} placeholder="e.g. milk, soy, egg" /></label>
+            <label>Foods to avoid (comma-separated)<input value={dislikes} onChange={e => setDislikes(e.target.value)} placeholder="e.g. tofu, banana" /></label>
+            <label>Maximum meal price<select value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))}><option value={500}>₹500</option><option value={550}>₹550</option><option value={600}>₹600</option><option value={650}>₹650</option><option value={700}>₹700</option></select></label>
             <button className="primary-button" disabled={loading}>{loading ? 'Finding meals…' : '✦ Get recommendations'}</button>
           </form>
+          <form className="profile-save-row" onSubmit={saveProfile}><button className="cart-button" type="submit">Save my preferences</button><span role="status">{profileMessage}</span></form>
           {message && <p className="notice" role="status">{message}</p>}
           <div className="meal-grid">
             {recommendations.map(meal => (
@@ -201,7 +242,7 @@ function App() {
                 <div className="meal-info"><span className="meal-type">{meal.meal_type} · {meal.diet}</span><h3>{meal.name}</h3><div className="meal-price">₹{meal.price}</div>
                   <div className="nutrition-row"><span>{meal.calories} kcal</span><span>{meal.protein}g protein</span></div>
                   <p>{meal.reason}</p>
-                  <div className="meal-actions"><button className="cart-button" onClick={() => addToCart(meal)}>+ Add to cart</button><button className="text-button" onClick={() => logMeal(meal.id)}>Add to food diary</button></div>
+                  <div className="meal-actions"><button className="cart-button" onClick={() => addToCart(meal)}>+ Add to cart</button><button className="text-button" onClick={() => logMeal(meal.id)}>Add to food diary</button></div><div className="feedback-actions"><span>Was this useful?</span><button type="button" onClick={() => sendFeedback(meal.id, 1)} aria-label={`Like ${meal.name}`}>👍</button><button type="button" onClick={() => sendFeedback(meal.id, -1)} aria-label={`Dislike ${meal.name}`}>👎</button></div>
                 </div>
               </article>
             ))}
@@ -214,11 +255,11 @@ function App() {
           <div className="diary-card cart-card">
             {cart.length === 0 ? <p className="diary-empty">Your cart is empty. Add meals from your AI recommendations above.</p> : <>
               {cart.map(item => <div className="diary-row cart-row" key={item.id}>
-                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein per serving</small></div>
+                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein · ₹{item.price} each</small></div>
                 <div className="quantity-control"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, -1)}>−</button><strong>{item.quantity}</strong><button aria-label={`Increase ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, 1)}>+</button></div>
                 <button className="remove-button" onClick={() => removeFromCart(item.id)}>Remove</button>
               </div>)}
-              <div className="cart-summary"><strong>Cart nutrition summary</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span></div>
+              <div className="cart-summary"><strong>Cart total</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span><span>₹{cart.reduce((n, item) => n + item.price * item.quantity, 0).toLocaleString("en-IN")}</span></div>
             </>}
           </div>
         </section>
