@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 
 const API_URL = (import.meta.env.VITE_API_URL || 'https://nutriai-2-fpqb.onrender.com').replace(/\/$/, '')
 
+// Display fallback keeps meal prices visible even if an older API response omits price.
+const PRICE_BY_MEAL_ID = { 1: 549, 2: 500, 3: 599, 4: 649, 5: 699, 6: 529, 7: 579, 8: 619 }
+const getMealPrice = meal => Number(meal?.price ?? PRICE_BY_MEAL_ID[meal?.id] ?? 0)
+
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('nutriai_token') || '')
   const [user, setUser] = useState(null)
@@ -40,7 +44,8 @@ function App() {
   function addToCart(meal) {
     setCart(current => {
       const existing = current.find(item => item.id === meal.id)
-      return existing ? current.map(item => item.id === meal.id ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { ...meal, quantity: 1 }]
+      const pricedMeal = { ...meal, price: getMealPrice(meal) }
+      return existing ? current.map(item => item.id === meal.id ? { ...item, price: getMealPrice(item), quantity: item.quantity + 1 } : item) : [...current, { ...pricedMeal, quantity: 1 }]
     })
     setMessage(`${meal.name} added to your cart.`)
   }
@@ -247,7 +252,7 @@ function App() {
             {recommendations.map(meal => (
               <article className="meal-card" key={meal.id}>
                 <div className={`meal-emoji meal-${meal.id}`}>{({1:'🥙',2:'🫐',3:'🥗',4:'🍲',5:'🍗',6:'🥣',7:'🍳',8:'🍛'})[meal.id]}</div>
-                <div className="meal-info"><span className="meal-type">{meal.meal_type} · {meal.diet}</span><h3>{meal.name}</h3><div className="meal-price">₹{meal.price}</div>
+                <div className="meal-info"><span className="meal-type">{meal.meal_type} · {meal.diet}</span><h3>{meal.name}</h3><div className="meal-price"><span>Meal price</span><strong>₹{getMealPrice(meal).toLocaleString('en-IN')}</strong></div>
                   <div className="nutrition-row"><span>{meal.calories} kcal</span><span>{meal.protein}g protein</span></div>
                   <p>{meal.reason}</p>
                   <div className="meal-actions"><button className="cart-button" onClick={() => addToCart(meal)}>+ Add to cart</button><button className="text-button" onClick={() => logMeal(meal.id)}>Add to food diary</button></div><div className="feedback-actions"><span>Was this useful?</span><button type="button" onClick={() => sendFeedback(meal.id, 1)} aria-label={`Like ${meal.name}`}>👍</button><button type="button" onClick={() => sendFeedback(meal.id, -1)} aria-label={`Dislike ${meal.name}`}>👎</button></div>
@@ -263,11 +268,11 @@ function App() {
           <div className="diary-card cart-card">
             {cart.length === 0 ? <p className="diary-empty">Your cart is empty. Add meals from your AI recommendations above.</p> : <>
               {cart.map(item => <div className="diary-row cart-row" key={item.id}>
-                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein · ₹{item.price} each</small></div>
+                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein · ₹{getMealPrice(item).toLocaleString('en-IN')} each</small></div>
                 <div className="quantity-control"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, -1)}>−</button><strong>{item.quantity}</strong><button aria-label={`Increase ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, 1)}>+</button></div>
                 <button className="remove-button" onClick={() => removeFromCart(item.id)}>Remove</button>
               </div>)}
-              <div className="cart-summary"><strong>Cart total</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span><span>₹{cart.reduce((n, item) => n + item.price * item.quantity, 0).toLocaleString("en-IN")}</span></div>
+              <div className="cart-summary"><strong>Cart total</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span><span>₹{cart.reduce((n, item) => n + getMealPrice(item) * item.quantity, 0).toLocaleString("en-IN")}</span></div>
             </>}
           </div>
         </section>
