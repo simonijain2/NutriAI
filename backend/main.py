@@ -117,10 +117,14 @@ app.add_middleware(
         "https://nutri-ai-swpu.vercel.app",
        "https://nutri-ai-swpu-ltng8h2si-simoni1.vercel.app",
     ],
-    allow_credentials=True,
+    app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 class RecommendationRequest(BaseModel):
     goal: str = Field(pattern="^(weight_loss|maintenance|muscle_gain)$")
