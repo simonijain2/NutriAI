@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 import sqlite3
-import os, hmac, hashlib, base64, json, secrets, urllib.request, urllib.error
+import os, hmac, hashlib, base64, json, secrets, urllib.request, urllib.error, smtplib
+from email.message import EmailMessage
 from datetime import datetime, timezone, timedelta
 
 from fastapi import FastAPI, HTTPException, Depends, Header
@@ -18,16 +19,21 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 SECRET_KEY = os.getenv("NUTRIAI_SECRET_KEY", "change-this-development-secret-before-deploying")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 MEALS = [
-    {"id": 1, "name": "Paneer quinoa bowl", "meal_type": "lunch", "diet": "vegetarian", "calories": 450, "protein": 28, "carbs": 48, "fat": 15},
-    {"id": 2, "name": "Greek yogurt and berries", "meal_type": "breakfast", "diet": "vegetarian", "calories": 260, "protein": 20, "carbs": 32, "fat": 6},
-    {"id": 3, "name": "Chickpea salad", "meal_type": "lunch", "diet": "vegan", "calories": 380, "protein": 17, "carbs": 55, "fat": 10},
-    {"id": 4, "name": "Tofu stir-fry with rice", "meal_type": "dinner", "diet": "vegan", "calories": 420, "protein": 22, "carbs": 56, "fat": 12},
-    {"id": 5, "name": "Grilled chicken with sweet potato", "meal_type": "dinner", "diet": "non-vegetarian", "calories": 510, "protein": 42, "carbs": 48, "fat": 14},
-    {"id": 6, "name": "Oats with milk and banana", "meal_type": "breakfast", "diet": "vegetarian", "calories": 330, "protein": 14, "carbs": 55, "fat": 7},
-    {"id": 7, "name": "Egg and avocado toast", "meal_type": "breakfast", "diet": "non-vegetarian", "calories": 390, "protein": 21, "carbs": 34, "fat": 18},
-    {"id": 8, "name": "Lentil dal with brown rice", "meal_type": "dinner", "diet": "vegan", "calories": 440, "protein": 19, "carbs": 72, "fat": 8},
+    {"id": 1, "name": "Paneer quinoa bowl", "meal_type": "lunch", "diet": "vegetarian", "calories": 450, "protein": 28, "carbs": 48, "fat": 15, "price": 549},
+    {"id": 2, "name": "Greek yogurt and berries", "meal_type": "breakfast", "diet": "vegetarian", "calories": 260, "protein": 20, "carbs": 32, "fat": 6, "price": 499},
+    {"id": 3, "name": "Chickpea salad", "meal_type": "lunch", "diet": "vegan", "calories": 380, "protein": 17, "carbs": 55, "fat": 10, "price": 599},
+    {"id": 4, "name": "Tofu stir-fry with rice", "meal_type": "dinner", "diet": "vegan", "calories": 420, "protein": 22, "carbs": 56, "fat": 12, "price": 649},
+    {"id": 5, "name": "Grilled chicken with sweet potato", "meal_type": "dinner", "diet": "non-vegetarian", "calories": 510, "protein": 42, "carbs": 48, "fat": 14, "price": 699},
+    {"id": 6, "name": "Oats with milk and banana", "meal_type": "breakfast", "diet": "vegetarian", "calories": 330, "protein": 14, "carbs": 55, "fat": 7, "price": 529},
+    {"id": 7, "name": "Egg and avocado toast", "meal_type": "breakfast", "diet": "non-vegetarian", "calories": 390, "protein": 21, "carbs": 34, "fat": 18, "price": 579},
+    {"id": 8, "name": "Lentil dal with brown rice", "meal_type": "dinner", "diet": "vegan", "calories": 440, "protein": 19, "carbs": 72, "fat": 8, "price": 619},
 ]
 
 def get_connection():
@@ -41,6 +47,7 @@ def initialize_database():
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS food_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER,
             meal_id INTEGER NOT NULL, meal_name TEXT NOT NULL,
@@ -58,6 +65,13 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
@@ -155,6 +169,48 @@ def login(request: LoginRequest):
     if not user or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
     return {"access_token": create_token(user["id"]), "token_type": "bearer", "user": {"id": user["id"], "name": user["name"], "email": user["email"]}}
+
+
+def send_reset_email(email: str, token: str):
+    if not all([SMTP_HOST, SMTP_USER, SMTP_PASSWORD]):
+        raise HTTPException(status_code=503, detail="Password reset email is not configured on the backend.")
+    msg = EmailMessage()
+    msg["Subject"] = "Reset your NutriAI password"
+    msg["From"] = SMTP_USER
+    msg["To"] = email
+    msg.set_content(f"Reset your password within 30 minutes: {FRONTEND_URL}/?reset_token={token}")
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+        server.starttls()
+        server.login(SMTP_USER, SMTP_PASSWORD)
+        server.send_message(msg)
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(request: ForgotPasswordRequest):
+    email = request.email.strip().lower()
+    with get_connection() as conn:
+        user = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+        if user:
+            token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(token.encode()).hexdigest()
+            expiry = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+            conn.execute("UPDATE password_resets SET used=1 WHERE user_id=?", (user["id"],))
+            conn.execute("INSERT INTO password_resets (user_id,token_hash,expires_at) VALUES (?,?,?)", (user["id"],token_hash,expiry))
+            conn.commit()
+    if user:
+        send_reset_email(email, token)
+    return {"message": "If an account exists for this email, a reset link has been sent."}
+
+@app.post("/api/auth/reset-password")
+def reset_password(request: ResetPasswordRequest):
+    token_hash = hashlib.sha256(request.token.encode()).hexdigest()
+    with get_connection() as conn:
+        row = conn.execute("SELECT id,user_id,expires_at FROM password_resets WHERE token_hash=? AND used=0", (token_hash,)).fetchone()
+        if not row or datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
+            raise HTTPException(status_code=400, detail="Reset link is invalid or expired.")
+        conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(request.new_password),row["user_id"]))
+        conn.execute("UPDATE password_resets SET used=1 WHERE id=?", (row["id"],))
+        conn.commit()
+    return {"message": "Password updated. Please sign in."}
 
 @app.get("/api/auth/me")
 def me(user=Depends(current_user)):
