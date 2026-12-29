@@ -255,11 +255,11 @@ function App() {
           <div className="diary-card cart-card">
             {cart.length === 0 ? <p className="diary-empty">Your cart is empty. Add meals from your AI recommendations above.</p> : <>
               {cart.map(item => <div className="diary-row cart-row" key={item.id}>
-                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein per serving</small></div>
+                <div className="diary-icon">🍽️</div><div className="diary-name"><strong>{item.name}</strong><small>{item.calories} kcal · {item.protein}g protein · ₹{item.price} each</small></div>
                 <div className="quantity-control"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, -1)}>−</button><strong>{item.quantity}</strong><button aria-label={`Increase ${item.name} quantity`} onClick={() => changeCartQuantity(item.id, 1)}>+</button></div>
                 <button className="remove-button" onClick={() => removeFromCart(item.id)}>Remove</button>
               </div>)}
-              <div className="cart-summary"><strong>Cart nutrition summary</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span></div>
+              <div className="cart-summary"><strong>Cart total</strong><span>{cart.reduce((n, item) => n + item.calories * item.quantity, 0)} kcal</span><span>{cart.reduce((n, item) => n + item.protein * item.quantity, 0).toFixed(1)}g protein</span><span>₹{cart.reduce((n, item) => n + item.price * item.quantity, 0).toLocaleString("en-IN")}</span></div>
             </>}
           </div>
         </section>
