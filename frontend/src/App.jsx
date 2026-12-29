@@ -301,7 +301,7 @@ function App() {
           <div className="about-note"><strong>How it works</strong><p>Set your preferences, request recommendations, review the nutrition details, and add meals to your diary whenever you want. NutriAI uses nutrition-based ranking and can use optional AI-assisted ranking when its AI service is configured.</p></div>
           <p className="about-disclaimer">Please note: NutriAI is a learning-project demo. Meal nutrition values and prices are illustrative, not verified restaurant listings. Recommendations are general information and are not a substitute for advice from a qualified healthcare professional. Allergy filters depend on the demo ingredient data and cannot guarantee allergen safety.</p>
         </section>
-        <footer>NutriAI · Built as an AI full-stack learning project <span>Demo data · Not medical advice</span></footer>
+        <footer>NutriAI · Built with Simoni <span>Demo data · Not medical advice</span></footer>
       </main>
     </div>
   )
