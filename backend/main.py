@@ -27,7 +27,7 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 MEALS = [
     {"id": 1, "name": "Paneer quinoa bowl", "meal_type": "lunch", "diet": "vegetarian", "calories": 450, "protein": 28, "carbs": 48, "fat": 15, "price": 549},
-    {"id": 2, "name": "Greek yogurt and berries", "meal_type": "breakfast", "diet": "vegetarian", "calories": 260, "protein": 20, "carbs": 32, "fat": 6, "price": 499},
+    {"id": 2, "name": "Greek yogurt and berries", "meal_type": "breakfast", "diet": "vegetarian", "calories": 260, "protein": 20, "carbs": 32, "fat": 6, "price": 500},
     {"id": 3, "name": "Chickpea salad", "meal_type": "lunch", "diet": "vegan", "calories": 380, "protein": 17, "carbs": 55, "fat": 10, "price": 599},
     {"id": 4, "name": "Tofu stir-fry with rice", "meal_type": "dinner", "diet": "vegan", "calories": 420, "protein": 22, "carbs": 56, "fat": 12, "price": 649},
     {"id": 5, "name": "Grilled chicken with sweet potato", "meal_type": "dinner", "diet": "non-vegetarian", "calories": 510, "protein": 42, "carbs": 48, "fat": 14, "price": 699},
