@@ -27,7 +27,7 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 MEALS = [
     {"id": 1, "name": "Paneer quinoa bowl", "meal_type": "lunch", "diet": "vegetarian", "calories": 450, "protein": 28, "carbs": 48, "fat": 15, "price": 549},
-    {"id": 2, "name": "Greek yogurt and berries", "meal_type": "breakfast", "diet": "vegetarian", "calories": 260, "protein": 20, "carbs": 32, "fat": 6, "price": 499},
+    {"id": 2, "name": "Greek yogurt and berries", "meal_type": "breakfast", "diet": "vegetarian", "calories": 260, "protein": 20, "carbs": 32, "fat": 6, "price": 500},
     {"id": 3, "name": "Chickpea salad", "meal_type": "lunch", "diet": "vegan", "calories": 380, "protein": 17, "carbs": 55, "fat": 10, "price": 599},
     {"id": 4, "name": "Tofu stir-fry with rice", "meal_type": "dinner", "diet": "vegan", "calories": 420, "protein": 22, "carbs": 56, "fat": 12, "price": 649},
     {"id": 5, "name": "Grilled chicken with sweet potato", "meal_type": "dinner", "diet": "non-vegetarian", "calories": 510, "protein": 42, "carbs": 48, "fat": 14, "price": 699},
@@ -35,6 +35,19 @@ MEALS = [
     {"id": 7, "name": "Egg and avocado toast", "meal_type": "breakfast", "diet": "non-vegetarian", "calories": 390, "protein": 21, "carbs": 34, "fat": 18, "price": 579},
     {"id": 8, "name": "Lentil dal with brown rice", "meal_type": "dinner", "diet": "vegan", "calories": 440, "protein": 19, "carbs": 72, "fat": 8, "price": 619},
 ]
+
+MEAL_DETAILS = {
+  1: {"cuisine":"indian","ingredients":["paneer","quinoa","spinach"],"allergens":["milk"]},
+  2: {"cuisine":"mediterranean","ingredients":["greek yogurt","berries"],"allergens":["milk"]},
+  3: {"cuisine":"mediterranean","ingredients":["chickpeas","cucumber","tomato"],"allergens":[]},
+  4: {"cuisine":"asian","ingredients":["tofu","soy sauce","rice"],"allergens":["soy"]},
+  5: {"cuisine":"western","ingredients":["chicken","sweet potato"],"allergens":[]},
+  6: {"cuisine":"indian","ingredients":["oats","milk","banana"],"allergens":["milk","gluten"]},
+  7: {"cuisine":"western","ingredients":["egg","avocado","bread"],"allergens":["egg","gluten"]},
+  8: {"cuisine":"indian","ingredients":["lentils","brown rice"],"allergens":[]},
+}
+for _meal in MEALS:
+    _meal.update(MEAL_DETAILS[_meal["id"]])
 
 def get_connection():
     conn = sqlite3.connect(DB_PATH)
@@ -48,6 +61,15 @@ def initialize_database():
             email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS user_profiles (
+            user_id INTEGER PRIMARY KEY, goal TEXT NOT NULL DEFAULT 'maintenance',
+            diet TEXT NOT NULL DEFAULT 'vegetarian', cuisine TEXT NOT NULL DEFAULT 'any',
+            allergies TEXT NOT NULL DEFAULT '[]', dislikes TEXT NOT NULL DEFAULT '[]',
+            max_price INTEGER NOT NULL DEFAULT 700, updated_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS meal_feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
+            meal_id INTEGER NOT NULL, rating INTEGER NOT NULL,
+            created_at TEXT NOT NULL, UNIQUE(user_id, meal_id))""")
         conn.execute("""CREATE TABLE IF NOT EXISTS food_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER,
             meal_id INTEGER NOT NULL, meal_name TEXT NOT NULL,
@@ -135,6 +157,22 @@ class RecommendationRequest(BaseModel):
     goal: str = Field(pattern="^(weight_loss|maintenance|muscle_gain)$")
     diet: str = Field(pattern="^(vegetarian|vegan|non-vegetarian)$")
     preferred_meal: str = Field(default="any", pattern="^(any|breakfast|lunch|dinner)$")
+    cuisine: str = Field(default="any", pattern="^(any|indian|mediterranean|asian|western)$")
+    allergies: list[str] = Field(default_factory=list, max_length=20)
+    dislikes: list[str] = Field(default_factory=list, max_length=30)
+    max_price: int = Field(default=700, ge=500, le=700)
+
+class ProfileRequest(BaseModel):
+    goal: str = Field(default="maintenance", pattern="^(weight_loss|maintenance|muscle_gain)$")
+    diet: str = Field(default="vegetarian", pattern="^(vegetarian|vegan|non-vegetarian)$")
+    cuisine: str = Field(default="any", pattern="^(any|indian|mediterranean|asian|western)$")
+    allergies: list[str] = Field(default_factory=list, max_length=20)
+    dislikes: list[str] = Field(default_factory=list, max_length=30)
+    max_price: int = Field(default=700, ge=500, le=700)
+
+class FeedbackRequest(BaseModel):
+    meal_id: int
+    rating: int = Field(ge=-1, le=1)
 
 class FoodLogRequest(BaseModel):
     meal_id: int
@@ -253,6 +291,11 @@ def recommend_meals(request: RecommendationRequest, user=Depends(current_user)):
         if (request.diet == "non-vegetarian" or meal["diet"] in ("vegetarian", "vegan"))
         and (request.diet != "vegan" or meal["diet"] == "vegan")
         and (request.preferred_meal == "any" or meal["meal_type"] == request.preferred_meal)
+        and (request.cuisine == "any" or meal["cuisine"] == request.cuisine)
+        and meal["price"] <= request.max_price
+        and not set(x.lower().strip() for x in request.allergies).intersection(meal["allergens"])
+        and not any(x.lower().strip() in " ".join([meal["name"], *meal["ingredients"]]).lower()
+                    for x in request.dislikes if x.strip())
     ]
 
     if not candidates:
@@ -269,8 +312,11 @@ def recommend_meals(request: RecommendationRequest, user=Depends(current_user)):
             value -= abs(meal["calories"] - 400) * 0.01
         return round(value, 2)
 
-    ai_ranked = get_ai_recommendations(candidates, request.goal, request.diet, request.preferred_meal)
-    ranked = sorted(candidates, key=score, reverse=True)[:4]
+    with get_connection() as conn:
+        feedback_rows = conn.execute("SELECT meal_id, rating FROM meal_feedback WHERE user_id=?", (user["id"],)).fetchall()
+    feedback = {row["meal_id"]: row["rating"] for row in feedback_rows}
+    ranked = sorted(candidates, key=lambda meal: score(meal) + feedback.get(meal["id"], 0) * 12, reverse=True)[:4]
+    ai_ranked = get_ai_recommendations(ranked, request.goal, request.diet, request.preferred_meal)
     recommendations = ai_ranked or [
         {**meal, "score": score(meal),
          "reason": (f"A strong match for your {request.goal.replace('_', ' ')} goal: "
@@ -280,8 +326,49 @@ def recommend_meals(request: RecommendationRequest, user=Depends(current_user)):
         "goal": request.goal,
         "diet": request.diet,
         "recommendations": recommendations,
-        "note": ("AI-generated meal suggestions based on your selected goal and preferences. Demo guidance, not medical advice." if ai_ranked else "Personalized recommendations ranked from your goal, diet, meal choice and nutrition data. Add OPENAI_API_KEY to enable generated AI explanations. Demo guidance, not medical advice.")
+        "engine": "openai-assisted-ranking" if ai_ranked else "nutrition-score-plus-feedback",
+        "note": ("AI-assisted suggestions after preference and allergy filters. Demo guidance, not medical advice." if ai_ranked else "Ranked using nutrition score and your saved feedback. This is a starter recommender, not a trained ML model. Demo guidance, not medical advice.")
     }
+
+
+@app.get("/api/profile")
+def get_profile(user=Depends(current_user)):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (user["id"],)).fetchone()
+    if not row:
+        return {"goal":"maintenance","diet":"vegetarian","cuisine":"any","allergies":[],"dislikes":[],"max_price":700}
+    result = dict(row)
+    result["allergies"] = json.loads(result["allergies"])
+    result["dislikes"] = json.loads(result["dislikes"])
+    return result
+
+@app.put("/api/profile")
+def save_profile(request: ProfileRequest, user=Depends(current_user)):
+    with get_connection() as conn:
+        conn.execute("""INSERT INTO user_profiles
+          (user_id,goal,diet,cuisine,allergies,dislikes,max_price,updated_at)
+          VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+          goal=excluded.goal,diet=excluded.diet,cuisine=excluded.cuisine,
+          allergies=excluded.allergies,dislikes=excluded.dislikes,
+          max_price=excluded.max_price,updated_at=excluded.updated_at""",
+          (user["id"],request.goal,request.diet,request.cuisine,
+           json.dumps([x.strip().lower() for x in request.allergies if x.strip()]),
+           json.dumps([x.strip().lower() for x in request.dislikes if x.strip()]),
+           request.max_price,datetime.now(timezone.utc).isoformat()))
+        conn.commit()
+    return {"message":"Preferences saved",**request.model_dump()}
+
+@app.post("/api/feedback")
+def save_feedback(request: FeedbackRequest, user=Depends(current_user)):
+    if not any(m["id"] == request.meal_id for m in MEALS):
+        raise HTTPException(status_code=404, detail="Meal not found.")
+    with get_connection() as conn:
+        conn.execute("""INSERT INTO meal_feedback(user_id,meal_id,rating,created_at)
+          VALUES(?,?,?,?) ON CONFLICT(user_id,meal_id) DO UPDATE SET
+          rating=excluded.rating,created_at=excluded.created_at""",
+          (user["id"],request.meal_id,request.rating,datetime.now(timezone.utc).isoformat()))
+        conn.commit()
+    return {"message":"Thanks! Your feedback will influence future rankings."}
 
 @app.post("/api/food-logs")
 def create_food_log(request: FoodLogRequest, user=Depends(current_user)):
