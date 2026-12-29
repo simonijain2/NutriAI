@@ -5,10 +5,12 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('nutriai_token') || '')
   const [user, setUser] = useState(null)
-  const [authMode, setAuthMode] = useState('login')
+  const [authMode, setAuthMode] = useState(() => new URLSearchParams(window.location.search).has('reset_token') ? 'reset' : 'login')
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('reset_token') || '')
   const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [goal, setGoal] = useState('muscle_gain')
@@ -47,8 +49,11 @@ function App() {
   async function submitAuth(event) {
     event.preventDefault(); setAuthLoading(true); setAuthError('')
     try {
-      const response = await fetch(`${API_URL}/api/auth/${authMode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authMode === 'register' ? { name: authName, email: authEmail, password: authPassword } : { email: authEmail, password: authPassword }) })
+      const endpoint = authMode === 'reset' ? 'reset-password' : authMode === 'forgot' ? 'forgot-password' : authMode
+      const payload = authMode === 'reset' ? { token: resetToken, new_password: newPassword } : authMode === 'forgot' ? { email: authEmail } : authMode === 'register' ? { name: authName, email: authEmail, password: authPassword } : { email: authEmail, password: authPassword }
+      const response = await fetch(`${API_URL}/api/auth/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       const data = await response.json(); if (!response.ok) throw new Error(data.detail || 'Authentication failed')
+      if (authMode === 'forgot' || authMode === 'reset') { setAuthError(data.message || 'Check your email for next steps.'); setAuthMode('login'); setAuthPassword(''); setNewPassword(''); return }
       localStorage.setItem('nutriai_token', data.access_token); setToken(data.access_token); setUser(data.user)
     } catch (error) { setAuthError(error.message) } finally { setAuthLoading(false) }
   }
@@ -121,7 +126,7 @@ function App() {
   }
 
   if (!user) return (
-    <div className="auth-page"><div className="auth-card"><div className="brand auth-brand"><span className="brand-mark">N</span><span>NutriAI</span></div><span className="eyebrow">YOUR PERSONAL NUTRITION SPACE</span><h1>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h1><p>Sign in to keep your food diary private and get meal ideas tailored to your goals.</p><form onSubmit={submitAuth}>{authMode === 'register' && <label>Your name<input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Full name" required minLength={2} /></label>}<label>Email address<input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" required /></label><label>Password<input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8} /></label>{authError && <p className="auth-error">{authError}</p>}<button className="primary-button auth-submit" disabled={authLoading}>{authLoading ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Create account'}</button></form><div className="auth-switch">{authMode === 'login' ? "New to NutriAI?" : 'Already have an account?'} <button onClick={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setAuthError('') }}>{authMode === 'login' ? 'Create account' : 'Sign in'}</button></div><small className="auth-foot">Your account keeps your nutrition diary separate from other users.</small></div></div>
+    <div className="auth-page"><div className="auth-card"><div className="brand auth-brand"><span className="brand-mark">N</span><span>NutriAI</span></div><span className="eyebrow">YOUR PERSONAL NUTRITION SPACE</span><h1>{authMode === 'login' ? 'Welcome back' : authMode === 'register' ? 'Create your account' : authMode === 'forgot' ? 'Forgot password?' : 'Set a new password'}</h1><p>Sign in to keep your food diary private and get meal ideas tailored to your goals.</p><form onSubmit={submitAuth}>{authMode === 'register' && <label>Your name<input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Full name" required minLength={2} /></label>}{authMode !== 'reset' && <label>Email address<input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" required /></label>}{(authMode === 'login' || authMode === 'register') && <label>Password<input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8} /></label>}{authMode === 'reset' && <label>New password<input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8} /></label>}{authError && <p className="auth-error">{authError}</p>}<button className="primary-button auth-submit" disabled={authLoading}>{authLoading ? 'Please wait…' : authMode === 'login' ? 'Sign in' : authMode === 'register' ? 'Create account' : authMode === 'forgot' ? 'Send reset link' : 'Update password'}</button></form>{authMode === 'login' && <div className="auth-switch"><button onClick={() => { setAuthMode('forgot'); setAuthError('') }}>Forgot password?</button></div>}<div className="auth-switch">{authMode === 'login' || authMode === 'forgot' || authMode === 'reset' ? "New to NutriAI?" : 'Already have an account?'} <button onClick={() => { setAuthMode(authMode === 'login' || authMode === 'forgot' || authMode === 'reset' ? 'register' : 'login'); setAuthError('') }}>{authMode === 'login' || authMode === 'forgot' || authMode === 'reset' ? 'Create account' : 'Sign in'}</button></div><small className="auth-foot">Your account keeps your nutrition diary separate from other users.</small></div></div>
   )
 
   return (
@@ -193,7 +198,7 @@ function App() {
             {recommendations.map(meal => (
               <article className="meal-card" key={meal.id}>
                 <div className={`meal-emoji meal-${meal.id}`}>{({1:'🥙',2:'🫐',3:'🥗',4:'🍲',5:'🍗',6:'🥣',7:'🍳',8:'🍛'})[meal.id]}</div>
-                <div className="meal-info"><span className="meal-type">{meal.meal_type} · {meal.diet}</span><h3>{meal.name}</h3>
+                <div className="meal-info"><span className="meal-type">{meal.meal_type} · {meal.diet}</span><h3>{meal.name}</h3><div className="meal-price">₹{meal.price}</div>
                   <div className="nutrition-row"><span>{meal.calories} kcal</span><span>{meal.protein}g protein</span></div>
                   <p>{meal.reason}</p>
                   <div className="meal-actions"><button className="cart-button" onClick={() => addToCart(meal)}>+ Add to cart</button><button className="text-button" onClick={() => logMeal(meal.id)}>Add to food diary</button></div>
