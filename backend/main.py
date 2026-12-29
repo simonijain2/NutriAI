@@ -109,15 +109,7 @@ app = FastAPI(
 )
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://nutri-ai-swpu.vercel.app",
-       "https://nutri-ai-swpu-ltng8h2si-simoni1.vercel.app",
-    ],
-)
+
     app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
